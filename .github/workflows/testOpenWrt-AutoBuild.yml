@@ -10,7 +10,7 @@ on:
 
   # 定时触发编译(周六早上3点, UTC+8 = 17点)
   schedule:
-    - cron: 0 6 * * *
+    - cron: 0 0 * * *
 
 env:
   RUN_VALIDATION: true
@@ -19,7 +19,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    if: github.repository_owner=='xiaota7'
+    if: github.repository_owner=='xiaotan789'
     name: Build ${{matrix.target}}
     strategy:
       fail-fast: false
