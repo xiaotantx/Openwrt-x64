@@ -19,7 +19,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    if: github.repository_owner=='xiaotan789'
+    if: github.repository_owner=='xiaotantx'
     name: Build ${{matrix.target}}
     strategy:
       fail-fast: false
