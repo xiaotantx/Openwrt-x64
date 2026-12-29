@@ -19,7 +19,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    if: github.repository_owner=='XiaoTanTV'
+    if: github.repository_owner=='xiaota7'
     name: Build ${{matrix.target}}
     strategy:
       fail-fast: false
@@ -171,7 +171,7 @@ jobs:
       with:
         repo_token: ${{ secrets.SUPER_TOKEN }}
         file: openwrt/bin/targets/x86/64/openwrt-x86-64-generic-squashfs-combined.img.gz
-        asset_name: OpenWrt-${{ matrix.target }}-x86-64-generic-squashfs-combined-${{ env.DATE }}.img.gz
+        asset_name: ${{ env.DATE }}-OpenWrt-${{ matrix.target }}-x86-64-generic-squashfs-combined.img.gz
         tag: Openwrt-X64-${{ env.DATE }}
         overwrite: true
         file_glob: false
@@ -182,24 +182,79 @@ jobs:
       with:
         repo_token: ${{ secrets.SUPER_TOKEN }}
         file: openwrt/bin/targets/x86/64/openwrt-x86-64-generic-squashfs-combined-efi.img.gz
-        asset_name: OpenWrt-${{ matrix.target }}-x86-64-generic-squashfs-combined-efi-${{ env.DATE }}.img.gz
+        asset_name: ${{ env.DATE }}-OpenWrt-${{ matrix.target }}-x86-64-generic-squashfs-combined-efi.img.gz
         tag: Openwrt-X64-${{ env.DATE }}
         overwrite: true
         file_glob: false
    
-    - name: Upload combined firmware to release
+ 
+    - name: Backup firmware to Telegram
       if: env.UPLOAD_FIRMWARE == 'true' && env.UPLOAD_TO_REALEASE == 'true' && !cancelled() && steps.compile.outputs.status == 'success'
-      uses: svenstaro/upload-release-action@v2
-      with:
-        repo_token: ${{ secrets.SUPER_TOKEN }}
-        file: |
-          openwrt/bin/targets/x86/64/openwrt-x86-64-generic-squashfs-combined.img.gz
-          openwrt/bin/targets/x86/64/openwrt-x86-64-generic-squashfs-combined-efi.img.gz
-        asset_name: |
-          ${{matrix.target}}-x86-64-generic-squashfs-combined-${{env.DATE}}.img.gz
-          ${{matrix.target}}-x86-64-generic-squashfs-combined-efi-${{env.DATE}}.img.gz
-        tag: Openwrt-X64-${{env.DATE}}
-        overwrite: true
+      continue-on-error: true
+      env:
+        TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        TARGET: ${{ matrix.target }}
+      shell: bash
+      run: |
+        set -Eeuo pipefail
+
+        TMP_DIR=$(mktemp -d)
+        trap 'rm -rf "$TMP_DIR"' EXIT
+
+        FILES=(
+          "openwrt/bin/targets/x86/64/openwrt-x86-64-generic-squashfs-combined.img.gz|${DATE}-OpenWrt-${{ matrix.target }}-x86-64-generic-squashfs-combined.img.gz"
+          "openwrt/bin/targets/x86/64/openwrt-x86-64-generic-squashfs-combined-efi.img.gz|${DATE}-OpenWrt-${{ matrix.target }}-x86-64-generic-squashfs-combined-efi.img.gz"
+        )
+
+        for ITEM in "${FILES[@]}"; do
+
+          FILE="${ITEM%%|*}"
+          ASSET_NAME="${ITEM#*|}"
+
+          if [[ ! -f "$FILE" ]]; then
+            echo "ERROR: Missing firmware: $FILE"
+            exit 1
+          fi
+
+          echo "=================================="
+          echo "Firmware: $ASSET_NAME"
+          echo "Size: $(du -h "$FILE" | cut -f1)"
+          echo "=================================="
+
+          PREFIX="$TMP_DIR/${ASSET_NAME}.part-"
+
+          split -b 45M -d -a 3 "$FILE" "$PREFIX"
+
+          PARTS=( "$PREFIX"* )
+          TOTAL=${#PARTS[@]}
+          INDEX=0
+
+          for PART in "${PARTS[@]}"; do
+
+            INDEX=$((INDEX + 1))
+            PART_NAME=$(basename "$PART")
+
+            echo "Uploading $PART_NAME ($INDEX/$TOTAL)"
+
+            RESPONSE=$(curl --fail-with-body --silent --show-error \
+              --retry 3 --retry-delay 5 \
+              -F "chat_id=${TELEGRAM_CHAT_ID}" \
+              -F "document=@${PART};filename=${PART_NAME}" \
+              -F "caption=OpenWrt ${TARGET} ${DATE} | ${ASSET_NAME} | Part ${INDEX}/${TOTAL}" \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument")
+
+            echo "$RESPONSE" | jq -e '.ok == true' >/dev/null
+
+            sleep 2
+          done
+
+          echo "Backup completed: $ASSET_NAME"
+
+        done
+
+        echo "All Telegram backups completed!"
+
 
     - name:  Pack packages_dir
       if: steps.compile.outputs.status == 'success'
