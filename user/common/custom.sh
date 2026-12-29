@@ -10,7 +10,7 @@ echo "=============================="
 rm -rf feeds/luci/themes/luci-theme-argon
 rm -rf package/luci-theme-argon
 rm -rf package/applications/luci-app-argon-config
-rm -rf feeds/packages/net/{xray-core,v2ray-geodata,sing-box,chinadns-ng,dns2socks,hysteria,ipt2socks,microsocks,naiveproxy,shadowsocks-rust,shadowsocksr-libev,simple-obfs,tcping,v2ray-plugin,xray-plugin,geoview,shadow-tls}
+rm -rf feeds/packages/net/{xray-core,v2ray-geodata,sing-box,chinadns-ng,dns2socks,hysteria,ipt2socks,microsocks,naiveproxy,shadowsocks-rust,shadowsocksr-libev,simple-obfs,tcping,v2ray-plugin,xray-plugin,geoview,shadow-tls,smartdns}
 rm -rf feeds/packages/lang/golang
 git clone https://github.com/sbwml/packages_lang_golang -b 27.x feeds/packages/lang/golang
 # ==============================
@@ -22,7 +22,8 @@ git clone --depth=1 https://github.com/jerrykuku/luci-theme-argon.git package/lu
 git clone --depth=1 https://github.com/jerrykuku/luci-app-argon-config.git package/applications/luci-app-argon-config || {
     echo "[ERROR] luci-app-argon-config 拉取失败 ❌"; exit 1;
 }
-
+git clone --depth=1 https://github.com/eamonxg/luci-theme-aurora.git  package/luci-theme-aurora.git
+git clone --depth=1 https://github.com/eamonxg/luci-app-aurora-config.git package/luci-app-aurora-config
 # ==============================
 # 3. 克隆插件
 # ==============================
@@ -45,11 +46,11 @@ git clone --depth=1 https://github.com/nikkinikki-org/OpenWrt-momo.git  package/
 
 # 其它插件
 git clone --depth=1 https://github.com/OneNAS-space/luci-app-vlmcsd.git package/applications/luci-app-vlmcsd
+git clone --depth=1 https://github.com/OneNAS-space/vlmcsd.git package/vlmcsd
 git clone --depth=1 https://github.com/sirpdboy/luci-app-timecontrol.git package/applications/luci-app-timecontrol
 git clone --depth=1 https://github.com/sirpdboy/luci-app-partexp.git  package/applications/luci-app-partexp
 git clone --depth=1 https://github.com/muink/luci-app-netspeedtest.git package/applications/luci-app-netspeedtest
-git clone --depth=1 https://github.com/OneNAS-space/vlmcsd.git package/vlmcsd
-git clone --depth=1 https://github.com/brvphoenix/wrtbwmon.git package/wrtbwmon
+git clone --depth=1 https://github.com/timsaya/luci-app-bandix.git package/applications/luci-app-bandix
 
 # ==============================
 # 3. 修复 boost-system 已删除的问题
