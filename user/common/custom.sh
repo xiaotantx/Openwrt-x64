@@ -51,6 +51,7 @@ git clone --depth=1 https://github.com/sirpdboy/luci-app-timecontrol.git package
 git clone --depth=1 https://github.com/sirpdboy/luci-app-partexp.git  package/applications/luci-app-partexp
 git clone --depth=1 https://github.com/muink/luci-app-netspeedtest.git package/applications/luci-app-netspeedtest
 git clone --depth=1 https://github.com/timsaya/luci-app-bandix.git package/applications/luci-app-bandix
+git clone --depth=1 https://github.com/timsaya/openwrt-bandix.git  package/openwrt-bandix
 
 # ==============================
 # 3. 修复 boost-system 已删除的问题
