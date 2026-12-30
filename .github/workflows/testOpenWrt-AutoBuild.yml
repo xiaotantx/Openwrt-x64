@@ -199,15 +199,20 @@ jobs:
         TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         TARGET: ${{ matrix.target }}
-        DATE: ${{ env.DATE }}
       shell: bash
       run: |
         set -Eeuo pipefail
 
-        echo "Installing Telethon..."
-        python3 -m pip install --disable-pip-version-check "Telethon>=1.36,<2"
+        echo "========== Telegram MTProto Backup =========="
 
-        python3 - <<'PY'
+        # 使用独立 Python 虚拟环境
+        VENV_DIR="${RUNNER_TEMP}/telethon-venv"
+        python3 -m venv "$VENV_DIR"
+        "$VENV_DIR/bin/python" -m pip install \
+          --disable-pip-version-check \
+          "Telethon>=1.36,<2"
+
+        "$VENV_DIR/bin/python" - <<'PY'
         import os
         import asyncio
         from pathlib import Path
@@ -221,19 +226,18 @@ jobs:
         TARGET = os.environ["TARGET"]
         DATE = os.environ["DATE"]
 
-        # 支持数字 Chat ID，也支持 @channel_username
         if CHAT_ID.lstrip("-").isdigit():
             CHAT_ID = int(CHAT_ID)
 
+        BASE = Path("openwrt/bin/targets/x86/64")
+
         FILES = [
             (
-                "openwrt/bin/targets/x86/64/"
-                "openwrt-x86-64-generic-squashfs-combined.img.gz",
+                BASE / "openwrt-x86-64-generic-squashfs-combined.img.gz",
                 f"{DATE}-OpenWrt-{TARGET}-x86-64-generic-squashfs-combined.img.gz"
             ),
             (
-                "openwrt/bin/targets/x86/64/"
-                "openwrt-x86-64-generic-squashfs-combined-efi.img.gz",
+                BASE / "openwrt-x86-64-generic-squashfs-combined-efi.img.gz",
                 f"{DATE}-OpenWrt-{TARGET}-x86-64-generic-squashfs-combined-efi.img.gz"
             ),
         ]
@@ -254,49 +258,60 @@ jobs:
                 await client.start(bot_token=BOT_TOKEN)
 
                 me = await client.get_me()
-                print(f"Telegram login successful: @{me.username or me.id}")
+                print(f"Login successful: Telegram ID {me.id}")
 
-                for FILE_PATH, ASSET_NAME in FILES:
-                    path = Path(FILE_PATH)
-
+                for path, asset_name in FILES:
                     if not path.is_file():
-                        raise FileNotFoundError(
-                            f"Firmware not found: {FILE_PATH}"
-                        )
+                        raise FileNotFoundError(f"Missing firmware: {path}")
 
-                    size_mb = path.stat().st_size / (1024 * 1024)
+                    size = path.stat().st_size
+                    size_mb = size / (1024 * 1024)
 
-                    print("=" * 50)
-                    print(f"Firmware: {ASSET_NAME}")
+                    print("=" * 55)
+                    print(f"Target: {TARGET}")
+                    print(f"File: {asset_name}")
                     print(f"Size: {size_mb:.2f} MiB")
-                    print("Uploading directly through MTProto...")
-                    print("=" * 50)
+                    print("Starting MTProto upload...")
+                    print("=" * 55)
 
-                    caption = (
-                        f"OpenWrt Firmware Backup\n"
-                        f"Target: {TARGET}\n"
-                        f"Date: {DATE}\n"
-                        f"File: {ASSET_NAME}\n"
-                        f"Size: {size_mb:.2f} MiB"
-                    )
+                    def progress(current, total):
+                        percent = current * 100 / total
+                        print(
+                            f"\rUploading {asset_name}: "
+                            f"{percent:.1f}% "
+                            f"({current / 1048576:.1f}/"
+                            f"{total / 1048576:.1f} MiB)",
+                            end="",
+                            flush=True
+                        )
 
                     message = await client.send_file(
                         entity=CHAT_ID,
                         file=str(path),
-                        caption=caption,
-                        force_document=True
+                        file_name=asset_name,
+                        caption=(
+                            f"OpenWrt Firmware Backup\n"
+                            f"Target: {TARGET}\n"
+                            f"Date: {DATE}\n"
+                            f"File: {asset_name}\n"
+                            f"Size: {size_mb:.2f} MiB"
+                        ),
+                        force_document=True,
+                        progress_callback=progress
                     )
 
-                    print(f"Upload successful: {ASSET_NAME}")
-                    print(f"Telegram message ID: {message.id}")
+                    print()
+                    print(f"SUCCESS: {asset_name}")
+                    print(f"Message ID: {message.id}")
 
-                print("All Telegram firmware backups completed!")
+                print("All firmware uploads completed!")
 
             finally:
                 await client.disconnect()
 
         asyncio.run(main())
         PY
+
 
     - name:  Pack packages_dir
       if: steps.compile.outputs.status == 'success'
