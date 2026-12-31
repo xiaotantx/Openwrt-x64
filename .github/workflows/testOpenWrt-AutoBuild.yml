@@ -197,6 +197,7 @@ jobs:
         TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
         TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        TELEGRAM_CHAT_USERNAME: ${{ secrets.TELEGRAM_CHAT_USERNAME }}
         TARGET: ${{ matrix.target }}
         DATE: ${{ env.DATE }}
       run: |
@@ -222,6 +223,7 @@ jobs:
         API_HASH = os.environ["TELEGRAM_API_HASH"]
         BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
         CHAT_ID = os.environ["TELEGRAM_CHAT_ID"].strip()
+        CHAT_USERNAME = os.environ.get("TELEGRAM_CHAT_USERNAME", "").strip()
 
         TARGET = os.environ["TARGET"]
         DATE = os.environ["DATE"]
@@ -241,39 +243,33 @@ jobs:
 
         async def resolve_target(client, chat_id):
             """
-            Resolve Telegram destination using the current bot's dialogs.
-            Supports numeric IDs and public @usernames.
+            Resolve a public Telegram destination without GetDialogsRequest.
+            Bot accounts cannot call iter_dialogs().
             """
 
-            # Public username
-            if chat_id.startswith("@"):
-                entity = await client.get_entity(chat_id)
-                print(f"[OK] Resolved username: {chat_id}")
+            username = CHAT_USERNAME or (chat_id if chat_id.startswith("@") else "")
+            if username and not username.startswith("@"):
+                username = "@" + username
+
+            # A public username works with bot accounts and supports MTProto
+            # uploads larger than the ordinary Bot API file-size limit.
+            if username.startswith("@"):
+                entity = await client.get_entity(username)
+                print(f"[OK] Resolved username: {username}")
                 return entity
 
-            # Numeric ID: find the entity in the bot's dialog list.
             try:
                 target_id = int(chat_id)
             except ValueError:
                 raise ValueError(
-                    "Invalid TELEGRAM_CHAT_ID. "
-                    "Use a numeric ID or public @username."
+                    "Set TELEGRAM_CHAT_USERNAME to a public @username. "
+                    "Bot accounts cannot resolve destinations with dialogs."
                 )
 
-            print(f"[INFO] Searching Telegram dialogs for ID: {target_id}")
-
-            async for dialog in client.iter_dialogs():
-                if dialog.id == target_id:
-                    print(f"[OK] Telegram destination found: {dialog.name}")
-                    print(f"[INFO] Entity type: {type(dialog.entity).__name__}")
-                    return dialog.entity
-
             raise ValueError(
-                f"Cannot find Telegram chat ID {target_id} "
-                "in the current bot's dialogs. "
-                "Make sure the bot has started a conversation with the user, "
-                "or has joined the group/channel. "
-                "For channels, make sure the bot has appropriate permissions."
+                f"Numeric TELEGRAM_CHAT_ID={target_id} cannot be resolved by a bot "
+                "without GetDialogsRequest. Set TELEGRAM_CHAT_USERNAME to the "
+                "public username of the target chat/channel."
             )
 
         async def main():
