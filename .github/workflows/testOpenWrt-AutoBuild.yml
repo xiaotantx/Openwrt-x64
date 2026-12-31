@@ -10,7 +10,7 @@ on:
 
   # 定时触发编译(周六早上3点, UTC+8 = 17点)
   schedule:
-    - cron: 0 0 * * *
+    - cron: '0 0 * * *'
 
 env:
   RUN_VALIDATION: true
@@ -18,7 +18,7 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-26.04
     if: github.repository_owner=='xiaotantx'
     name: Build ${{matrix.target}}
     strategy:
@@ -30,7 +30,7 @@ jobs:
 
     - name: Checkout
       uses: actions/checkout@v6
-      
+
     - name: Set Date
       run: |
         sudo timedatectl set-timezone 'Asia/Shanghai'
@@ -51,7 +51,7 @@ jobs:
     - name: Build
       run: |
           echo "Free space:"
-          df -h        
+          df -h
 
     - name: Initialization environment
       env:
@@ -62,13 +62,13 @@ jobs:
         sudo -E apt-get -qq update
         sudo -E apt -qq -y purge azure-cli* docker* ghc* zulu* firefox google* dotnet* powershell* openjdk* mysql* php* mongodb* dotnet* snap*
         sudo -E apt -qq -y full-upgrade
-        sudo -E apt-get -qq -y install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev python3-distutils python3-setuptools rsync swig unzip zlib1g-dev file wget  lld llvm libclang-dev cmake libffi-dev libncursesw5-dev
+        sudo -E apt-get -qq -y install build-essential clang llvm gawk gcc-multilib g++-multilib git libncurses-dev swig unzip bzip2
         sudo -E apt-get -qq autoremove --purge
         sudo -E apt-get -qq clean
         sudo -E timedatectl set-timezone "Asia/Shanghai"
 
     - name: Load Settings.ini
-      run: |    
+      run: |
         source "${GITHUB_WORKSPACE}/user/${{matrix.target}}/settings.ini"
         echo "REPO_URL=${REPO_URL}" >> $GITHUB_ENV
         echo "REPO_BRANCH=${REPO_BRANCH}" >> $GITHUB_ENV
@@ -81,13 +81,13 @@ jobs:
         echo "WECHAT_NOTIFICATION=${WECHAT_NOTIFICATION}" >> $GITHUB_ENV
         echo "DELETE_RELEASE=${DELETE_RELEASE}" >> $GITHUB_ENV
         echo "DELETE_ARTIFACTS=${DELETE_ARTIFACTS}" >> $GITHUB_ENV
-        
+
     - name: Clone source code
       run: |
         git clone ${{ env.REPO_URL }} -b ${{ env.REPO_BRANCH }} openwrt
 
     - name: Apply Patches
-      run: | 
+      run: |
         echo "Apply patches"
         if [ -n "$(ls -A "user/common/patches" 2>/dev/null)" ]; then
         (
@@ -98,17 +98,17 @@ jobs:
         (
           find "user/${{matrix.target}}/patches" -type f -name '*.patch' -print0 | sort -z | xargs -I % -t -0 -n 1 sh -c "cat '%'  | patch -d 'openwrt' -p0 --forward"
         )
-        fi         
+        fi
 
     - name: Update feeds
       run: cd openwrt && ./scripts/feeds update -a
 
-      
+
     - name: Install feeds
       run: cd openwrt && ./scripts/feeds install -a
 
     - name: Load custom configuration
-      run: |        
+      run: |
          echo "Apply files..."
          if [ -n "$(ls -A "user/common/files" 2>/dev/null)" ]; then
          cp -r -f user/common/files/* openwrt/package/base-files/files/
@@ -116,14 +116,14 @@ jobs:
          if [ -n "$(ls -A "user/${{matrix.target}}/files" 2>/dev/null)" ]; then
          cp -r -f user/${{matrix.target}}/files/* openwrt/package/base-files/files/
          fi
-        
+
          echo "Apply custom.sh"
          if [ -f "user/common/custom.sh" ]; then
          (
            cd openwrt
            /bin/bash "../user/common/custom.sh"
          )
-         fi       
+         fi
          if [ -f "user/${{matrix.target}}/custom.sh" ]; then
          (
            cd openwrt
@@ -137,7 +137,7 @@ jobs:
           ccache: 'true'
           mixkey: 'ramips'
           prefix: ${{ github.workspace }}/openwrt
-          
+
     - name: Download package
       id: package
       run: |
@@ -147,12 +147,12 @@ jobs:
         make download -j8
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
-        
+
     - name: Check space usage
       if: (!cancelled())
       run: df -hT
 
-    
+
     - name: Compile the firmware
       id: compile
       run: |
@@ -160,11 +160,11 @@ jobs:
         echo -e "$(($(nproc)+1)) thread compile"
         make -j$(($(nproc)+1)) || make -j1 V=s
         echo "status=success" >> $GITHUB_OUTPUT
-        
+
     - name: Check space usage
       if: (!cancelled())
       run: df -hT
-      
+
     - name: Upload combined firmware to release
       if: env.UPLOAD_FIRMWARE == 'true' && env.UPLOAD_TO_REALEASE == 'true' && !cancelled() && steps.compile.outputs.status == 'success'
       uses: svenstaro/upload-release-action@v2
@@ -186,11 +186,10 @@ jobs:
         tag: Openwrt-X64-${{ env.DATE }}
         overwrite: true
         file_glob: false
-   
- 
 
 
-    - name: Backup firmware to Telegram (MTProto)
+
+    - name: Telegram MTProto Backup
       if: env.UPLOAD_FIRMWARE == 'true' && env.UPLOAD_TO_REALEASE == 'true' && !cancelled() && steps.compile.outputs.status == 'success'
       continue-on-error: true
       env:
@@ -199,15 +198,16 @@ jobs:
         TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         TARGET: ${{ matrix.target }}
-      shell: bash
+        DATE: ${{ env.DATE }}
       run: |
         set -Eeuo pipefail
 
         echo "========== Telegram MTProto Backup =========="
 
-        # 使用独立 Python 虚拟环境
         VENV_DIR="${RUNNER_TEMP}/telethon-venv"
+
         python3 -m venv "$VENV_DIR"
+
         "$VENV_DIR/bin/python" -m pip install \
           --disable-pip-version-check \
           "Telethon>=1.36,<2"
@@ -221,13 +221,10 @@ jobs:
         API_ID = int(os.environ["TELEGRAM_API_ID"])
         API_HASH = os.environ["TELEGRAM_API_HASH"]
         BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
-        CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
+        CHAT_ID = os.environ["TELEGRAM_CHAT_ID"].strip()
 
         TARGET = os.environ["TARGET"]
         DATE = os.environ["DATE"]
-
-        if CHAT_ID.lstrip("-").isdigit():
-            CHAT_ID = int(CHAT_ID)
 
         BASE = Path("openwrt/bin/targets/x86/64")
 
@@ -242,6 +239,43 @@ jobs:
             ),
         ]
 
+        async def resolve_target(client, chat_id):
+            """
+            Resolve Telegram destination using the current bot's dialogs.
+            Supports numeric IDs and public @usernames.
+            """
+
+            # Public username
+            if chat_id.startswith("@"):
+                entity = await client.get_entity(chat_id)
+                print(f"[OK] Resolved username: {chat_id}")
+                return entity
+
+            # Numeric ID: find the entity in the bot's dialog list.
+            try:
+                target_id = int(chat_id)
+            except ValueError:
+                raise ValueError(
+                    "Invalid TELEGRAM_CHAT_ID. "
+                    "Use a numeric ID or public @username."
+                )
+
+            print(f"[INFO] Searching Telegram dialogs for ID: {target_id}")
+
+            async for dialog in client.iter_dialogs():
+                if dialog.id == target_id:
+                    print(f"[OK] Telegram destination found: {dialog.name}")
+                    print(f"[INFO] Entity type: {type(dialog.entity).__name__}")
+                    return dialog.entity
+
+            raise ValueError(
+                f"Cannot find Telegram chat ID {target_id} "
+                "in the current bot's dialogs. "
+                "Make sure the bot has started a conversation with the user, "
+                "or has joined the group/channel. "
+                "For channels, make sure the bot has appropriate permissions."
+            )
+
         async def main():
             client = TelegramClient(
                 "openwrt_github_actions",
@@ -255,14 +289,22 @@ jobs:
 
             try:
                 print("Connecting to Telegram MTProto...")
+
                 await client.start(bot_token=BOT_TOKEN)
 
                 me = await client.get_me()
                 print(f"Login successful: Telegram ID {me.id}")
 
+                # Resolve destination before uploading any files.
+                entity = await resolve_target(client, CHAT_ID)
+
+                print(f"[OK] Telegram destination ready: {CHAT_ID}")
+
                 for path, asset_name in FILES:
+
                     if not path.is_file():
-                        raise FileNotFoundError(f"Missing firmware: {path}")
+                        print(f"[SKIP] Firmware not found: {path}")
+                        continue
 
                     size = path.stat().st_size
                     size_mb = size / (1024 * 1024)
@@ -276,6 +318,7 @@ jobs:
 
                     def progress(current, total):
                         percent = current * 100 / total
+
                         print(
                             f"\rUploading {asset_name}: "
                             f"{percent:.1f}% "
@@ -286,7 +329,7 @@ jobs:
                         )
 
                     message = await client.send_file(
-                        entity=CHAT_ID,
+                        entity=entity,
                         file=str(path),
                         file_name=asset_name,
                         caption=(
@@ -301,7 +344,7 @@ jobs:
                     )
 
                     print()
-                    print(f"SUCCESS: {asset_name}")
+                    print(f"[SUCCESS] {asset_name}")
                     print(f"Message ID: {message.id}")
 
                 print("All firmware uploads completed!")
@@ -319,14 +362,14 @@ jobs:
         cd openwrt/bin/packages/
         tar -cvf  Openwrt-${{matrix.target}}-packages.tar ./
         mv *.tar ..
-        
+
     - name:  Pack targets_dir
       if: steps.compile.outputs.status == 'success'
       run: |
         cd openwrt/bin/targets/
         tar -cvf  Openwrt-${{matrix.target}}-targets.tar ./
         mv *.tar ..
-        
+
     - name: Assemble Firmware
       run: |
           rm -rf ./Firmware/
@@ -334,33 +377,33 @@ jobs:
           #find openwrt/bin/targets/ -name "*bin*" | xargs -i mv -f {} ./Firmware/
           find openwrt/bin/targets/ -name "*img*" | xargs -i mv -f {} ./Firmware/
 
-        
+
     - name: Upload Packages to CowTransfer
       if: env.UPLOAD_PACKAGES_DIR == 'true' && env.UPLOAD_TO_COWTRANSFER == 'true' && !cancelled() &&  steps.compile.outputs.status == 'success'
       run: |
         curl -fsSL git.io/file-transfer | sh
          ./transfer cow --block 2621440 -s -p 64 --no-progress openwrt/bin/${{matrix.target}}_packages.tar
-        
+
     - name: Upload Targetss to CowTransfer
-      if: env.UPLOAD_TARGETS_DIR == 'true' && env.UPLOAD_TO_COWTRANSFER == 'true' && !cancelled() &&　 steps.compile.outputs.status == 'success'
+      if: env.UPLOAD_TARGETS_DIR == 'true' && env.UPLOAD_TO_COWTRANSFER == 'true' && !cancelled() &&  steps.compile.outputs.status == 'success'
       run: |
         curl -fsSL git.io/file-transfer | sh
          ./transfer cow --block 2621440 -s -p 64 --no-progress openwrt/bin/${{matrix.target}}_targets.tar
-        
+
     - name: Upload packages directory
-      if: env.UPLOAD_PACKAGES_DIR == 'true' && env.UPLOAD_TO_ARTIFACTS == 'true' && !cancelled()　&& steps.compile.outputs.status == 'success'
+      if: env.UPLOAD_PACKAGES_DIR == 'true' && env.UPLOAD_TO_ARTIFACTS == 'true' && !cancelled() && steps.compile.outputs.status == 'success'
       uses: actions/upload-artifact@main
       with:
         name: OpenWrt-packages-${{matrix.target}}-${{ env.DATE }}
         path: openwrt/bin/packages
-        
+
     - name: Upload targets directory
       if: env.UPLOAD_TARGETS_DIR == 'true' && env.UPLOAD_TO_ARTIFACTS == 'true' && !cancelled() && steps.compile.outputs.status == 'success'
       uses: actions/upload-artifact@main
       with:
         name: OpenWrt-targets-${{matrix.target}}-${{ env.DATE }}
         path: openwrt/bin/targets
-        
+
     - name: Upload Firmware
       if: env.UPLOAD_FIRMWARE == 'true' && env.UPLOAD_TO_ARTIFACTS == 'true' && !cancelled() && steps.compile.outputs.status == 'success'
       uses: actions/upload-artifact@main
@@ -383,8 +426,8 @@ jobs:
       with:
         token: ${{ secrets.SUPER_TOKEN }}    # 令牌
         repository: ${{ github.repository }}    # 运行工作流的存储库的名称。
-        retain_days: 7                         # 工作流的保留天数进行比较的天数       
-        keep_minimum_runs: 0                    # 工作流程保留的最少运行次数              
+        retain_days: 7                         # 工作流的保留天数进行比较的天数
+        keep_minimum_runs: 0                    # 工作流程保留的最少运行次数
 
     - name: WeChat notification
       if: env.WECHAT_NOTIFICATION == 'true' && !cancelled() && steps.compile.outputs.status == 'success'

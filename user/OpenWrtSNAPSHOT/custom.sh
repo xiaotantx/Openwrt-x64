@@ -139,7 +139,47 @@ echo "[OK] LuCI default language: zh_cn"
 
 
 # ----------------------------------------------------------
-# 6. Rust build environment diagnostics
+# 6. Rust Cargo vendor patches
+# ----------------------------------------------------------
+
+echo
+echo "========== Rust Cargo Vendor Patches =========="
+
+# Both packages are compiled with --offline --locked, while their release
+# archives may not contain all crates required by Cargo.lock. Vendor all
+# dependencies during Build/Prepare while the runner has network access.
+patch_rust_vendor() {
+    local name="$1"
+    local makefile="$2"
+    local marker="# ${name} Cargo Vendor Patch"
+
+    if [[ ! -f "$makefile" ]]; then
+        echo "[WARN] $name Makefile not found: $makefile"
+        return 0
+    fi
+
+    if grep -Fq "$marker" "$makefile"; then
+        echo "[INFO] $name Cargo vendor patch already present"
+        return 0
+    fi
+
+    sed -i "/^include .*rust-package\\.mk$/a\\
+\\
+$marker\\
+define Build/Prepare\\
+\t\$(call Build/Prepare/Default)\\
+\tif [ -d vendor ] || [ -f .cargo/config.toml ]; then echo 'Cargo vendor already provided; skipping'; elif CARGO_HOME=\$(STAGING_DIR_HOSTPKG)/cargo \$(STAGING_DIR_HOSTPKG)/bin/cargo metadata --locked --offline --format-version 1 >/dev/null 2>&1; then echo 'Cargo dependencies available offline; skipping vendor'; else mkdir -p .cargo \&\& CARGO_HOME=\$(STAGING_DIR_HOSTPKG)/cargo \$(STAGING_DIR_HOSTPKG)/bin/cargo vendor --locked vendor > .cargo/config.toml; fi\\
+endef" "$makefile"
+
+    echo "[OK] Added Cargo vendor preparation for $name"
+}
+
+patch_rust_vendor "ShadowTLS" "package/passwall-packages/shadow-tls/Makefile"
+patch_rust_vendor "Shadowsocks-Rust" "package/passwall-packages/shadowsocks-rust/Makefile"
+
+
+# ----------------------------------------------------------
+# 7. Rust build environment diagnostics
 # ----------------------------------------------------------
 
 echo
@@ -162,11 +202,11 @@ done
 
 echo
 echo "[INFO] Rust vendor configuration check completed."
-echo "[INFO] No Rust package Makefiles were modified."
+echo "[INFO] Rust package Makefiles were patched for Cargo vendoring when present."
 
 
 # ----------------------------------------------------------
-# 7. Finish
+# 8. Finish
 # ----------------------------------------------------------
 
 echo
