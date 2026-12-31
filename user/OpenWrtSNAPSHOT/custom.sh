@@ -168,7 +168,7 @@ patch_rust_vendor() {
 $marker\\
 define Build/Prepare\\
 \t\$(call Build/Prepare/Default)\\
-\tif [ -d vendor ] || [ -f .cargo/config.toml ]; then echo 'Cargo vendor already provided; skipping'; elif CARGO_HOME=\$(STAGING_DIR_HOSTPKG)/cargo \$(STAGING_DIR_HOSTPKG)/bin/cargo metadata --locked --offline --format-version 1 >/dev/null 2>&1; then echo 'Cargo dependencies available offline; skipping vendor'; else mkdir -p .cargo \&\& CARGO_HOME=\$(STAGING_DIR_HOSTPKG)/cargo \$(STAGING_DIR_HOSTPKG)/bin/cargo vendor --locked vendor > .cargo/config.toml; fi\\
+\tif [ -d vendor ] || { [ -f .cargo/config.toml ] \&\& grep -q vendor .cargo/config.toml; }; then echo 'Cargo vendor already provided; skipping'; elif CARGO_HOME=\$(STAGING_DIR_HOSTPKG)/cargo \$(STAGING_DIR_HOSTPKG)/bin/cargo metadata --locked --offline --format-version 1 >/dev/null 2>&1; then echo 'Cargo dependencies available offline; skipping vendor'; else mkdir -p .cargo \&\& touch .cargo/config.toml \&\& CARGO_HOME=\$(STAGING_DIR_HOSTPKG)/cargo \$(STAGING_DIR_HOSTPKG)/bin/cargo vendor --locked vendor >> .cargo/config.toml; fi\\
 endef" "$makefile"
 
     echo "[OK] Added Cargo vendor preparation for $name"
