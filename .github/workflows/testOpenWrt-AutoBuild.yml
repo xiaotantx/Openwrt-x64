@@ -45,6 +45,9 @@ jobs:
           remove-dotnet: 'true'
           remove-android: 'true'
 
+    - name: Checkout repository after space optimization
+      uses: actions/checkout@v6
+
     - name: Build
       run: |
           echo "Free space:"
